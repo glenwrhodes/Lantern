@@ -254,9 +254,37 @@ def test_path_in_save_name_cannot_escape_or_hit_default_slot(game, save_dir, tmp
     assert sorted(p.name for p in tmp_path.iterdir()) == ["saves"]   # nothing written beside it
 
 
-def test_save_name_runs_to_end_of_line(game, save_dir):
-    game.run("save before the tower. then more")
-    assert [p.name for p in save_dir.iterdir()] == ["mini--before-the-tower-then-more.json"]
+def test_dot_and_space_after_save_name_starts_next_command(story, save_dir):
+    # The reported case: "save my.game. s" saved as "my-game-s" and lost the move.
+    game = Game(story, save_dir=save_dir)
+    game.run("north")
+    out = text(game.run("save my.game. s"))
+    assert out.startswith('Saved as "my-game".')
+    assert "STORM BEACH" not in out and "Storm Beach" in out   # the room after moving south
+    assert game.state.location == "beach"
+    assert [p.name for p in save_dir.iterdir()] == ["keepers-light--my-game.json"]
+
+
+def test_restore_name_then_next_command(game, save_dir):
+    game.run("save my.game")
+    game.run("take jar")
+    out = game.run("restore my.game. d")
+    assert out[0].text == 'Restored "my-game".'
+    assert not game.state.is_carried("jar")
+    assert game.state.location == "cellar"
+
+
+def test_trailing_dot_and_semicolon_end_the_name(game, save_dir):
+    game.run("save first.")
+    game.run("save second; d")
+    assert sorted(p.name for p in save_dir.iterdir()) == ["mini--first.json", "mini--second.json"]
+    assert game.state.location == "cellar"
+
+
+def test_then_ends_the_save_name(game, save_dir):
+    game.run("save before the cellar then down")
+    assert [p.name for p in save_dir.iterdir()] == ["mini--before-the-cellar.json"]
+    assert game.state.location == "cellar"
 
 
 def test_command_then_save_with_dotted_name(game, save_dir):

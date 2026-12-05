@@ -113,16 +113,23 @@ def test_split(p, line, pieces):
 
 
 @pytest.mark.parametrize("line, pieces", [
-    # A save or restore name is the rest of the line, dots and all.
+    # A dot inside a word stays part of a save or restore name...
     ("save my.game", ["save my.game"]),
     ("Restore My.Game", ["Restore My.Game"]),
     ("load my.game", ["load my.game"]),
     ("save ../../escape", ["save ../../escape"]),
-    ("save the game then quit", ["save the game then quit"]),
+    ("save v1.2.3", ["save v1.2.3"]),
     ("take jar. save my.game", ["take jar", "save my.game"]),
-    # ...unless the separator comes straight after the verb.
+    # ...but a dot before a space or the end of the line ends the command.
+    ("save my.game. s", ["save my.game", "s"]),
+    ("save my.game.", ["save my.game"]),
+    ("save my.game.  look. n", ["save my.game", "look", "n"]),
+    ("restore my.game. look", ["restore my.game", "look"]),
     ("save. north", ["save", "north"]),
+    # ";" and "then" end it too, as for every other command.
+    ("save my.game; s", ["save my.game", "s"]),
     ("save; north", ["save", "north"]),
+    ("save the game then quit", ["save the game", "quit"]),
     ("save then north", ["save", "north"]),
     # Words that only start with "save" are ordinary commands.
     ("saved. north", ["saved", "north"]),

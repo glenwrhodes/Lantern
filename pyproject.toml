@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lantern"
-version = "0.1.0"
+dynamic = ["version"]   # from lantern/__init__.py, the one place it's written
 description = "A small text adventure engine for the terminal, with an amber-on-black Textual UI."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,8 @@ dependencies = ["textual>=8.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+# For tools/build_windows.py, which makes the Windows download.
+build = ["pyinstaller>=6.16"]
 
 [project.scripts]
 lantern = "lantern.__main__:main"
@@ -22,6 +24,9 @@ lantern = "lantern.__main__:main"
 # code) but ship inside the installed package as lantern.adventures, so the
 # `lantern` command finds the default story after a normal `pip install`.
 packages = ["lantern", "lantern.adventures"]
+
+[tool.setuptools.dynamic]
+version = { attr = "lantern.__version__" }
 
 [tool.setuptools.package-dir]
 "lantern.adventures" = "adventures"

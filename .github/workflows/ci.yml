@@ -9,7 +9,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels an older run, except on main, where an older run may
+  # be in the middle of publishing a release; there they queue instead.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -58,3 +60,105 @@ jobs:
             | lantern --plain > transcript.txt
           tail -n 4 transcript.txt
           grep -q "THE LIGHT IS KEPT" transcript.txt
+
+  # The Windows download: lantern.exe and everything it needs, in one zip.
+  # Built and smoke-tested on every push and pull request.
+  windows-zip:
+    name: Windows download
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Lantern with PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[build]"
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(python -c 'import lantern; print(lantern.__version__)')" >> "$GITHUB_OUTPUT"
+
+      - name: Build the zip
+        run: python tools/build_windows.py
+
+      # Unzips into an empty folder and plays the walkthrough with lantern.exe,
+      # with no Python on the PATH: in plain mode, and through the full-screen
+      # interface run headless. Fails unless the game is won both ways.
+      - name: Smoke-test the zip
+        run: python tools/smoke_test_zip.py dist/Lantern-windows-x64.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lantern-windows
+          path: dist/Lantern-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  # Publish the tested zip as a public GitHub release on every push to main.
+  # This is the only job that can write to the repository, and it runs no
+  # build code: it downloads the zip the job above built and tested.
+  release:
+    name: Publish release
+    needs: windows-zip
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: lantern-windows
+          path: dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.windows-zip.outputs.version }}
+        run: |
+          ZIP=dist/Lantern-windows-x64.zip
+          TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          SHA256=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          Lantern ${VERSION}, build ${GITHUB_RUN_NUMBER}, from commit ${GITHUB_SHA::7}.
+
+          **Windows:** download **Lantern-windows-x64.zip** below, unzip it, and double-click \`lantern.exe\`. You don't need Python. Windows may say it protected your PC, because the program isn't code-signed: click **More info**, then **Run anyway**.
+
+          **macOS and Linux:** you need Python 3.11 or newer. Then:
+
+          \`\`\`
+          python3 -m venv ~/lantern
+          ~/lantern/bin/pip install https://github.com/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.zip
+          ~/lantern/bin/lantern
+          \`\`\`
+
+          SHA-256 of the zip: \`${SHA256}\`
+          EOF
+          # On a re-run of this workflow run the tag may exist already. gh
+          # publishes in steps (draft, upload, publish), so a draft means an
+          # earlier attempt stopped part-way: start again. A published release
+          # is already complete and may be immutable: leave it alone.
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)" = "true" ]; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG is already published; nothing to do."
+            exit 0
+          fi
+          gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" \
+            --title "Lantern ${VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes-file notes.md --latest
+          echo "Published https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"

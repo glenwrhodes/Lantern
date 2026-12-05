@@ -53,9 +53,10 @@ class Parser:
         """Split a line into commands at ".", ";" and "then":
         'take lantern. go north then look' -> three commands.
 
-        SAVE and RESTORE take the rest of the line as their name, so
-        "save my.game" stays one command. A separator straight after the
-        verb still ends it: "save. north" saves to the default slot, then moves.
+        SAVE and RESTORE names may contain dots, so for those a dot only ends
+        the command when a space or the end of the line follows it:
+        "save my.game. s" saves as "my.game", then goes south. ";" and
+        "then" end them as usual.
         """
         pieces: list[str] = []
         rest = text
@@ -66,11 +67,10 @@ class Parser:
                 rest = rest[lead.end():]
                 continue
             word = re.match(r"[A-Za-z]+", rest)
-            if word and word.group().lower() in self.free_text_words \
-                    and not _ENDS_VERB.match(rest[word.end():].lstrip()):
-                pieces.append(rest.strip())
-                break
-            sep = _SEPARATOR.search(rest)
+            if word and word.group().lower() in self.free_text_words:
+                sep = _NAME_END.search(rest, word.end())
+            else:
+                sep = _SEPARATOR.search(rest)
             if sep is None:
                 pieces.append(rest.strip())
                 break
@@ -129,9 +129,9 @@ class Parser:
 
 _SEPARATOR = re.compile(r"\.|;|\bthen\b", re.IGNORECASE)
 _LEADING_SEPARATOR = re.compile(r"(?:[.;]|then\b)\s*", re.IGNORECASE)
-# Straight after SAVE/RESTORE, a dot only ends the command if a space or the
-# end of the line follows it, so "save ../x" and "save .x" keep their names.
-_ENDS_VERB = re.compile(r"(?:;|\.(?=\s|$)|then\b)", re.IGNORECASE)
+# Where a SAVE/RESTORE name ends: a dot only counts if a space or the end of
+# the line follows it, so "my.game" and "../x" stay whole.
+_NAME_END = re.compile(r";|\.(?=\s|$)|\bthen\b", re.IGNORECASE)
 
 
 def _direction(word: str) -> str | None:

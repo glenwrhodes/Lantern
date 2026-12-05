@@ -2,8 +2,12 @@
 
 import asyncio
 import io
+import sys
 
+import pytest
 from textual.widgets import RichLog, Static
+
+import lantern
 
 from lantern.__main__ import default_adventure, main, run_plain
 from lantern.app import CommandInput, GameScreen, LanternApp, TitleScreen, Transcript, block_letters
@@ -195,6 +199,68 @@ def test_default_adventure_is_the_keepers_light():
     assert path.is_file()
     assert path.read_bytes() == ADVENTURE.read_bytes()
     assert load_world(path).id == "keepers-light"
+
+
+def test_packaged_exe_finds_adventure_beside_it(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Lantern" / "lantern.exe"))
+    assert default_adventure() == tmp_path / "Lantern" / "adventures" / "keepers_light.toml"
+
+
+def test_not_treated_as_double_click_outside_the_exe():
+    from lantern.__main__ import launched_by_double_click
+    assert not launched_by_double_click()     # pytest isn't a frozen exe
+
+
+def test_double_clicked_exe_waits_before_closing_on_error(monkeypatch, tmp_path, capsys):
+    import lantern.__main__ as cli
+
+    bad = tmp_path / "bad.toml"
+    bad.write_text('[adventure]\nid = "x"\n', encoding="utf-8")
+    monkeypatch.setattr(cli, "launched_by_double_click", lambda: True)
+    prompts = []
+    monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or "")
+    assert cli.main([str(bad)]) == 2
+    assert prompts == ["\nPress Enter to close."]
+    assert 'missing "title"' in capsys.readouterr().err
+
+
+def _walkthrough_commands() -> str:
+    return WALKTHROUGH.read_text(encoding="utf-8")
+
+
+def test_self_test_wins_through_the_real_interface(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(_walkthrough_commands()))
+    assert main(["--self-test"]) == 0
+    out = capsys.readouterr().out
+    assert "SELF-TEST PASSED: 18 commands typed into the interface, story won in 18 turns." in out
+    assert "THE LIGHT IS KEPT" in out
+
+
+def test_self_test_fails_when_story_not_won(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("north\nlook\n"))
+    assert main(["--self-test"]) == 1
+    assert "SELF-TEST FAILED" in capsys.readouterr().out
+
+
+def test_self_test_reports_a_broken_interface(monkeypatch, capsys):
+    import lantern.app
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("stylesheet missing")
+
+    monkeypatch.setattr(lantern.app.LanternApp, "__init__", broken)
+    monkeypatch.setattr("sys.stdin", io.StringIO("north\n"))
+    assert main(["--self-test"]) == 2
+    assert "SELF-TEST ERROR" in capsys.readouterr().out
+
+
+def test_version_flag(capsys):
+    with pytest.raises(SystemExit) as info:
+        main(["--version"])
+    assert info.value.code == 0
+    assert capsys.readouterr().out.strip() == (
+        f"Lantern {lantern.__version__}. Copyright (c) 2026 Tiny Moosh Games Inc.")
 
 
 def test_plain_mode_survives_unencodable_output(story, tmp_path):

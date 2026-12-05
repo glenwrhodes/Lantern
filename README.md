@@ -8,9 +8,36 @@ short adventure, **The Keeper's Light**.
 
 Copyright (c) 2026 Tiny Moosh Games Inc.
 
-## Play
+## Download and play
 
-Needs Python 3.11 or newer.
+### Windows: no Python needed
+
+**[Download Lantern for Windows (zip)](https://github.com/glenwrhodes/Lantern/releases/latest/download/Lantern-windows-x64.zip)**
+
+Unzip it anywhere and double-click `lantern.exe` in the `Lantern` folder.
+Windows may say "Windows protected your PC", because the program isn't
+code-signed: click **More info**, then **Run anyway**. Keep the files in the
+folder together. Every build is listed on the
+[releases page](https://github.com/glenwrhodes/Lantern/releases).
+
+### macOS and Linux: with pip
+
+You need Python 3.11 or newer (`python3 --version` tells you which you have;
+get a newer one from [python.org](https://www.python.org/downloads/) or your
+package manager). Then, in a terminal:
+
+```sh
+python3 -m venv ~/lantern
+~/lantern/bin/pip install https://github.com/glenwrhodes/Lantern/archive/refs/heads/main.zip
+~/lantern/bin/lantern
+```
+
+That puts Lantern in its own folder, `~/lantern`, without touching the rest
+of your system; delete the folder to uninstall. To update, run the `pip
+install` line again. On Debian and Ubuntu, if `python3 -m venv` says
+ensurepip isn't available, run `sudo apt install python3-venv` first.
+
+### From a clone of this repository
 
 ```powershell
 python -m venv .venv
@@ -26,6 +53,7 @@ Options:
 | `--plain` | Plain text in and out, no full-screen UI (works in pipes and basic terminals) |
 | `--save-dir DIR` | Put save files in `DIR` |
 | `--no-title` | Skip the title screen |
+| `--version` | Show the version and copyright |
 
 In the game: type commands at the `>` prompt. **Up/Down** recall earlier
 commands, **PgUp/PgDn** scroll the transcript, **Ctrl+Q** quits.
@@ -48,7 +76,7 @@ commands, **PgUp/PgDn** scroll the transcript, **Ctrl+Q** quits.
 | `extinguish lantern` | `put out`, `blow out`, `turn off` |
 | `wait` | `z` |
 | `again` | `g` repeats the last command |
-| `save [name]`, `restore [name]` | `load`; the name is the rest of the line; with no name, the slot `save` |
+| `save [name]`, `restore [name]` | `load`; with no name, the slot `save` |
 | `restart`, `quit`, `help` | `q`, `?` |
 
 `it` means the last thing you named (`examine key`, `take it`). Chain commands
@@ -71,7 +99,9 @@ Saves are written to a temp file and then swapped in, so a crash can't leave
 a half-written save.
 
 Names are turned into safe file names: `save My.Game` saves as `my-game`, and
-`restore my.game` finds it again. Folder parts like `../` are dropped, so a
+`restore my.game` finds it again. A dot inside a name is part of it; a dot
+followed by a space ends the command as usual, so `save my.game. s` saves
+and then goes south. Folder parts like `../` are dropped, so a
 name can't point outside the save folder. After saving, the game shows the
 folder with `~` in place of your home folder, so your account name doesn't
 appear on screen when you record or stream.
@@ -197,7 +227,32 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
 the tests on every push and pull request, on Ubuntu and Windows with Python
 3.12 and 3.14. It installs the package normally (not editable) and then plays
 the walkthrough with the installed `lantern` command, to check that the
-bundled adventure was packaged.
+bundled adventure was packaged. When those pass, it builds the Windows zip
+and smoke-tests it (below). On every push to `main` it then publishes that
+zip as a public GitHub release named `v<version>-build.<run number>`,
+marked as the latest, which is what the download link above points to.
+
+### Building the Windows download
+
+On Windows:
+
+```powershell
+.\.venv\Scripts\python -m pip install -e ".[build]"
+.\.venv\Scripts\python tools\build_windows.py
+.\.venv\Scripts\python tools\smoke_test_zip.py dist\Lantern-windows-x64.zip
+```
+
+The build makes `dist\Lantern-windows-x64.zip` with PyInstaller. It holds
+one folder, `Lantern\`, containing `lantern.exe` and its `_internal` folder,
+the adventure, a player's `README.txt`, and `LICENSE.txt`. That file has the
+copyright line and the full licence of every third-party package in the
+build, taken from what PyInstaller actually bundled. The player's README
+comes from `packaging\windows\README.txt`.
+
+The smoke test unzips into an empty folder and runs `lantern.exe` with no
+Python on the `PATH`. It plays the walkthrough in plain mode and through the
+full-screen interface run headless (`lantern.exe --self-test`, which reads
+commands from stdin), and fails unless both win.
 
 `tools/screenshots.py` plays the game in the UI headlessly and saves SVG
 screenshots (default: `%TEMP%\lantern-shots`).
@@ -211,4 +266,7 @@ screenshots (default: `%TEMP%\lantern-shots`).
 | `lantern/engine.py` | The game rules; returns styled lines, knows nothing of the UI |
 | `lantern/save.py` | Save files |
 | `lantern/app.py`, `lantern.tcss` | The Textual interface |
+| `lantern/selftest.py` | `--self-test`: plays stdin through the interface, headless |
+| `packaging/windows/` | The PyInstaller entry script and the player's README.txt |
+| `tools/` | Build, smoke-test and screenshot scripts |
 | `adventures/` | The Keeper's Light and its walkthrough (installed as `lantern.adventures`) |
