@@ -1,0 +1,164 @@
+/* Lantern: amber phosphor on black.
+   AMBER #FFB000  BRIGHT #FFCC4D  DIM #B87A00  FAINT #5A3C00  BLACK #000000 */
+
+Screen {
+    background: #000000;
+    color: #FFB000;
+    scrollbar-background: #000000;
+    scrollbar-background-hover: #000000;
+    scrollbar-background-active: #000000;
+    scrollbar-color: #5A3C00;
+    scrollbar-color-hover: #B87A00;
+    scrollbar-color-active: #FFB000;
+    scrollbar-size-vertical: 1;
+}
+
+/* ---------------------------------------------------------------- title */
+
+TitleScreen {
+    align: center middle;
+}
+
+#title-box {
+    width: 100%;
+    height: auto;
+}
+
+#title-box > Static {
+    width: 100%;
+    text-align: center;
+}
+
+#logo {
+    color: #FFB000;
+    text-style: bold;
+}
+
+#tagline {
+    color: #B87A00;
+    margin-top: 1;
+    margin-bottom: 2;
+}
+
+#story-title {
+    color: #FFCC4D;
+    text-style: bold;
+    margin-bottom: 2;
+}
+
+#press-enter {
+    color: #FFB000;
+}
+
+#press-enter.-dim {
+    color: #5A3C00;
+}
+
+#copyright {
+    dock: bottom;
+    width: 100%;
+    text-align: center;
+    color: #B87A00;
+    margin-bottom: 1;
+}
+
+/* ----------------------------------------------------------------- game */
+
+#topbar {
+    dock: top;
+    height: 1;
+    background: #FFB000;
+    color: #000000;
+    text-style: bold;
+}
+
+#topbar-title {
+    width: 1fr;
+    padding-left: 1;
+}
+
+#topbar-status {
+    width: auto;
+    padding-right: 1;
+}
+
+#transcript-area {
+    height: 1fr;
+    align-horizontal: center;
+    padding-top: 1;
+}
+
+#transcript {
+    width: 80;
+    max-width: 100%;
+    height: 100%;
+    background: #000000;
+    padding: 0 1;
+    overflow-x: hidden;
+    scrollbar-size-vertical: 1;
+    scrollbar-background: #000000;
+    scrollbar-background-hover: #000000;
+    scrollbar-background-active: #000000;
+    scrollbar-color: #5A3C00;
+    scrollbar-color-hover: #B87A00;
+    scrollbar-color-active: #FFB000;
+}
+
+#prompt-area {
+    dock: bottom;
+    height: 3;
+    align-horizontal: center;
+    border-top: solid #5A3C00;
+}
+
+#prompt-row {
+    width: 80;
+    max-width: 100%;
+    height: 1;
+    padding: 0 1;
+}
+
+#prompt {
+    width: 2;
+    color: #FFCC4D;
+    text-style: bold;
+}
+
+#command {
+    width: 1fr;
+    height: 1;
+    border: none;
+    padding: 0;
+    background: #000000;
+    color: #FFCC4D;
+    text-style: bold;
+}
+
+#command:focus {
+    border: none;
+    background: #000000;
+    background-tint: #000000 0%;
+}
+
+#command > .input--cursor {
+    background: #FFB000;
+    color: #000000;
+    text-style: none;
+}
+
+#command > .input--placeholder {
+    color: #5A3C00;
+    text-style: none;
+}
+
+#command > .input--selection {
+    background: #5A3C00;
+}
+
+#hints {
+    width: 80;
+    max-width: 100%;
+    height: 1;
+    padding: 0 1;
+    color: #5A3C00;
+}

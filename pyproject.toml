@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lantern"
+version = "0.1.0"
+description = "A small text adventure engine for the terminal, with an amber-on-black Textual UI."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Tiny Moosh Games Inc." }]
+dependencies = ["textual>=8.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+lantern = "lantern.__main__:main"
+
+[tool.setuptools]
+packages = ["lantern"]
+
+[tool.setuptools.package-data]
+lantern = ["*.tcss"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

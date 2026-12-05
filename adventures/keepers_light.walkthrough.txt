@@ -1,0 +1,21 @@
+# The shortest sensible route through The Keeper's Light.
+# One command per line; lines starting with # are ignored.
+# tests/test_walkthrough.py plays this and expects a win.
+north
+take lantern
+open drawer
+take matches
+light lantern
+read logbook
+down
+take key
+up
+south
+east
+unlock door with key
+east
+take oil can
+up
+up
+fill lamp
+light lamp

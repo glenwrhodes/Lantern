@@ -1,0 +1,402 @@
+# The Keeper's Light — a short adventure for the Lantern engine.
+# Copyright (c) 2026 Tiny Moosh Games Inc.
+#
+# Everything the story needs is in this file. The engine knows nothing about
+# lighthouses; it only knows rooms, items, doors and the triggers below.
+
+[adventure]
+id = "keepers-light"
+title = "The Keeper's Light"
+version = 1
+author = "Tiny Moosh Games Inc."
+start = "beach"
+win_banner = "THE LIGHT IS KEPT"
+intro = """
+The storm came in at dusk. Now it is full dark, the rain is coming sideways,
+and the lighthouse on Gannet Rock has gone out.
+
+Somewhere past the reef a ship is running for harbour. Old Maren the keeper
+went to the mainland for supplies and has not come back across the water.
+
+There is no one else. It will have to be you.
+"""
+
+# --------------------------------------------------------------------------
+# Verbs this adventure adds. The engine's own verbs (take, open, light, ...)
+# are always available.
+# --------------------------------------------------------------------------
+
+[verbs]
+fill = ["refill", "pour", "top up"]
+
+# --------------------------------------------------------------------------
+# Rooms
+# --------------------------------------------------------------------------
+
+[rooms.beach]
+name = "Storm Beach"
+description = """
+Shingle rattles under each wave as it draws back. Rain lashes across the
+beach. To the north, a light-less cottage huddles against the dunes. A
+causeway of black rock runs east toward the lighthouse, a tall shadow against
+a darker sky.
+"""
+[rooms.beach.exits]
+north = "cottage"
+in = "cottage"
+east = "causeway"
+west = { blocked = "The sea is that way, and it is very much awake tonight." }
+south = { blocked = "The cliffs close in to the south. There is no path." }
+
+[rooms.cottage]
+name = "Keeper's Cottage"
+description = """
+A single room that smells of tar and wet wool. The stove is cold. A heavy
+oak dresser stands against one wall, and a table by the window holds the
+keeper's logbook. In the floor, a trapdoor stands open on a ladder going down.
+"""
+[rooms.cottage.exits]
+south = "beach"
+out = "beach"
+down = "cellar"
+
+[rooms.cellar]
+name = "Cellar"
+dark = true
+description = """
+A low cellar cut into the rock, cold enough to see your breath. Sacks of coal
+slump in one corner. Along the far wall someone has hammered in a row of iron
+nails for hanging things. The ladder leads back up.
+"""
+[rooms.cellar.exits]
+up = "cottage"
+
+[rooms.causeway]
+name = "The Causeway"
+description = """
+You stand on a spine of wet rock with the sea boiling white on either side.
+Spray hits you like thrown gravel. Ahead, to the east, the base of the
+lighthouse rises out of the rock, and an iron-bound door is set into it.
+The beach is back to the west.
+"""
+[rooms.causeway.exits]
+west = "beach"
+east = { to = "store", door = "tower_door" }
+in = { to = "store", door = "tower_door" }
+north = { blocked = "Only the sea lies that way." }
+south = { blocked = "Only the sea lies that way." }
+
+[rooms.store]
+name = "Tower Store"
+description = """
+The ground floor of the lighthouse, round and windowless, and blessedly out
+of the wind. Coils of rope and spare panes of glass are stacked against the
+curved wall. An iron spiral stair climbs up into blackness. The door out
+is to the west.
+"""
+[rooms.store.exits]
+west = { to = "causeway", door = "tower_door" }
+out = { to = "causeway", door = "tower_door" }
+up = "stairs"
+
+[rooms.stairs]
+name = "Spiral Stair"
+dark = true
+description = """
+Iron steps wind up and up around the inside of the tower. Narrow slit
+windows let in the howl of the wind but no light. The stair goes on up to the
+lamp room, and down to the store.
+"""
+[rooms.stairs.exits]
+up = "lamp_room"
+down = "store"
+
+[rooms.lamp_room]
+name = "Lamp Room"
+description = """
+The top of the tower: a glass room ringed by storm-streaked panes. In the
+middle stands the great lamp, its brass reservoir and thick wick behind a
+ring of heavy lenses. Out in the dark, low on the water, a single light rises
+and falls. The ship. It is closer than it should be.
+"""
+[rooms.lamp_room.exits]
+down = "stairs"
+
+# --------------------------------------------------------------------------
+# Doors
+# --------------------------------------------------------------------------
+
+[doors.tower_door]
+name = "iron-bound door"
+aliases = ["door"]
+adjectives = ["iron", "tower", "heavy", "lighthouse"]
+description = "A heavy oak door bound in iron bands, swollen with salt. It has a big brass lock."
+locked = true
+key = "brass_key"
+
+# --------------------------------------------------------------------------
+# Items you can carry
+# --------------------------------------------------------------------------
+
+[items.lantern]
+name = "storm lantern"
+aliases = ["lantern"]
+adjectives = ["hurricane"]
+description = "A hurricane lantern with a glass chimney and a little brass wick wheel. It still has oil in it."
+location = "cottage"
+here = "A storm lantern hangs from a hook beside the door."
+light_source = true
+lit_with = "matches"
+light_message = "You strike a match and touch it to the wick. The lantern flickers, then settles into a steady amber glow."
+
+[items.matches]
+name = "box of matches"
+aliases = ["matches", "matchbox", "match"]
+adjectives = ["match"]
+description = "A tin matchbox, dry inside. About a dozen matches left."
+location = "nowhere"
+here = "A box of matches lies in the open drawer."
+
+[items.logbook]
+name = "keeper's logbook"
+aliases = ["logbook", "log", "book"]
+adjectives = ["keepers", "keeper"]
+description = "A thick ledger, its pages swollen with damp. The last few entries are in Maren's cramped hand."
+location = "cottage"
+here = "The keeper's logbook lies open on the table."
+text = """
+"3 Nov. Tower door lock seized again. Oiled it. Hung the spare key on the
+cellar nails where the coal is, same as always."
+
+"4 Nov. Glass cleaned, wick trimmed. Reservoir runs dry in about a night now.
+Keep the oil can in the store, and FILL THE LAMP BEFORE YOU LIGHT IT, you old fool."
+
+"5 Nov. Going across for supplies. Back before dark."
+"""
+
+[items.brass_key]
+name = "brass key"
+aliases = ["key"]
+adjectives = ["spare", "big"]
+description = "A big brass key, green at the edges. It looks like it belongs to a heavy lock."
+location = "cellar"
+here = "A brass key hangs from one of the nails."
+
+[items.oil_can]
+name = "oil can"
+aliases = ["oil", "can"]
+adjectives = ["tin", "lamp", "paraffin"]
+description = "A tall tin can of lamp oil with a long spout. It sloshes when you move it. Full, or nearly."
+location = "store"
+here = "A tall can of lamp oil stands by the foot of the stair."
+
+# --------------------------------------------------------------------------
+# Scenery: things you can look at but not take
+# --------------------------------------------------------------------------
+
+[items.sea]
+name = "sea"
+aliases = ["waves", "water", "surf", "spray"]
+description = "Black water heaving under the rain, white wherever it meets rock."
+location = ["beach", "causeway", "lamp_room"]
+scenery = true
+
+[items.lighthouse]
+name = "lighthouse"
+aliases = ["tower"]
+description = "Gannet Rock light. It should be sweeping the water every ten seconds. Tonight it is dark."
+location = ["beach", "causeway"]
+scenery = true
+
+[items.cottage_view]
+name = "cottage"
+aliases = ["house"]
+description = "A low stone cottage with one window, dark."
+location = "beach"
+scenery = true
+take_message = "Ambitious."
+
+[items.stove]
+name = "stove"
+adjectives = ["cold", "iron"]
+description = "A pot-bellied iron stove. Cold for hours."
+location = "cottage"
+scenery = true
+
+[items.table]
+name = "table"
+adjectives = ["kitchen"]
+description = "A scrubbed pine table under the window."
+location = "cottage"
+scenery = true
+
+[items.dresser]
+name = "dresser"
+adjectives = ["oak", "heavy"]
+description = "A heavy oak dresser with plates along the top shelf and a single wide drawer below."
+location = "cottage"
+scenery = true
+
+[items.drawer]
+name = "drawer"
+adjectives = ["wide", "dresser"]
+description = "A wide drawer in the dresser."
+location = "cottage"
+scenery = true
+
+[items.trapdoor]
+name = "trapdoor"
+aliases = ["ladder", "hatch"]
+description = "A square hatch in the floor, propped open. A ladder goes down into the dark."
+location = ["cottage", "cellar"]
+scenery = true
+
+[items.coal]
+name = "coal"
+aliases = ["sacks", "sack"]
+description = "Sacks of coal for the stove. Nothing useful in there, just grit."
+location = "cellar"
+scenery = true
+
+[items.nails]
+name = "nails"
+aliases = ["nail"]
+adjectives = ["iron", "row"]
+description = "A row of iron nails driven into the rock for hanging tools."
+location = "cellar"
+scenery = true
+
+[items.rope]
+name = "coils of rope"
+aliases = ["rope", "coils", "glass", "panes"]
+description = "Spare rope and spare glass. Nothing you need tonight."
+location = "store"
+scenery = true
+
+[items.stair]
+name = "spiral stair"
+aliases = ["stair", "stairs", "steps", "staircase"]
+adjectives = ["iron"]
+description = "Iron steps, worn smooth in the middle, spiralling up the inside of the tower."
+location = ["store", "stairs"]
+scenery = true
+
+[items.great_lamp]
+name = "great lamp"
+aliases = ["lamp", "reservoir", "wick", "lenses", "lens", "light"]
+adjectives = ["brass", "big"]
+description = "A brass oil lamp the size of a barrel, behind a ring of heavy glass lenses. The reservoir is bone dry."
+location = "lamp_room"
+scenery = true
+
+[items.ship]
+name = "ship"
+aliases = ["boat", "vessel"]
+adjectives = ["distant"]
+description = "Just a masthead light, rising and falling. She is heading straight for the reef."
+location = "lamp_room"
+scenery = true
+
+# --------------------------------------------------------------------------
+# Triggers: the puzzles. The first trigger that matches wins, so put the
+# specific cases before the general ones.
+# --------------------------------------------------------------------------
+
+[[triggers]]
+verb = "open"
+item = "drawer"
+not_flag = "drawer_open"
+say = "The drawer sticks, then gives with a squeal. Inside, among the string and candle stubs, is a box of matches."
+set_flag = "drawer_open"
+move = [{ item = "matches", to = "cottage" }]
+
+[[triggers]]
+verb = "open"
+item = "drawer"
+say = "It's already open."
+
+[[triggers]]
+verb = "close"
+item = "drawer"
+say = "You leave it be. You might need something else in there."
+
+[[triggers]]
+verb = "examine"
+item = "drawer"
+flag = "drawer_open"
+say = "The drawer is open. String, candle stubs, a broken pencil."
+
+[[triggers]]
+verb = "light"
+item = "matches"
+say = "You strike one. It flares, hisses, and dies in the draught. Better to light something with them."
+
+[[triggers]]
+verb = "take"
+item = "nails"
+say = "They're hammered deep into the rock."
+
+[[triggers]]
+verb = "examine"
+item = "great_lamp"
+flag = "lamp_full"
+say = "A brass oil lamp the size of a barrel. The reservoir is full and the wick is soaked. It only wants a flame."
+
+[[triggers]]
+verb = "fill"
+item = "great_lamp"
+with = "oil_can"
+not_flag = "lamp_full"
+say = "You unscrew the cap and pour. The oil glugs into the reservoir until the can is empty and the wick darkens as it drinks. You set the empty can aside."
+set_flag = "lamp_full"
+move = [{ item = "oil_can", to = "nowhere" }]
+
+[[triggers]]
+verb = "fill"
+item = "great_lamp"
+flag = "lamp_full"
+say = "The reservoir is already full."
+
+[[triggers]]
+verb = "fill"
+item = "great_lamp"
+say = "You have nothing to fill it with."
+
+[[triggers]]
+verb = "fill"
+item = "lantern"
+say = "The lantern has plenty of oil already."
+
+[[triggers]]
+verb = "light"
+item = "great_lamp"
+flag = "lamp_full"
+has = "matches"
+say = """
+You strike a match and reach in through the lenses. The wick catches, a
+blue edge, then gold, and the flame climbs. The lenses take it and throw it
+out across the water in one great white beam. The clockwork turns, and the
+beam begins to sweep.
+
+Out past the reef, the masthead light hesitates, then swings slowly away to
+the south, toward the harbour mouth and safe water.
+
+Gannet Rock is lit again.
+"""
+end = "win"
+
+[[triggers]]
+verb = "light"
+item = "great_lamp"
+flag = "lamp_full"
+say = "The wick is ready, but you have nothing to light it with."
+
+[[triggers]]
+verb = "light"
+item = "great_lamp"
+say = "The wick is dry as paper and the reservoir is empty. A flame would just scorch it. The lamp needs oil first."
+
+[[triggers]]
+verb = "wait"
+in_room = "lamp_room"
+say = "The ship's light rises and falls, a little closer to the reef each time."
