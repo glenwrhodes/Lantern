@@ -18,10 +18,17 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 lantern = "lantern.__main__:main"
 
 [tool.setuptools]
-packages = ["lantern"]
+# The adventures stay in their own top-level folder (they're data, not engine
+# code) but ship inside the installed package as lantern.adventures, so the
+# `lantern` command finds the default story after a normal `pip install`.
+packages = ["lantern", "lantern.adventures"]
+
+[tool.setuptools.package-dir]
+"lantern.adventures" = "adventures"
 
 [tool.setuptools.package-data]
 lantern = ["*.tcss"]
+"lantern.adventures" = ["*.toml", "*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

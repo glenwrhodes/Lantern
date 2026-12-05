@@ -7,8 +7,10 @@ and passes typed commands back to it.
 from __future__ import annotations
 
 from rich.align import Align
+from rich.console import RenderableType
 from rich.style import Style
 from rich.text import Text
+from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -25,6 +27,13 @@ FAINT = "#5A3C00"
 BLACK = "#000000"
 
 COPYRIGHT = "© 2026 Tiny Moosh Games Inc."
+
+# Key hints under the prompt, longest first; the widest that fits is shown.
+HINTS = (
+    "HELP for commands  ·  ↑↓ history  ·  PgUp/PgDn scroll  ·  Ctrl+Q quit",
+    "HELP  ·  ↑↓ history  ·  PgUp/PgDn scroll  ·  Ctrl+Q quit",
+    "HELP  ·  ↑↓ history  ·  Ctrl+Q quit",
+)
 
 LINE_STYLES = {
     "room": Style(color=BRIGHT, bold=True, underline=True),
@@ -80,6 +89,39 @@ def render_line(line: Line) -> Text | Align:
     return Text(text, style=LINE_STYLES.get(line.kind, LINE_STYLES["text"]))
 
 
+class Transcript(RichLog):
+    """A RichLog that re-wraps everything when its width changes.
+
+    RichLog wraps each line once, at the width it has when the line is
+    written, so shrinking the window would clip old text at the right edge.
+    This keeps what was written and lays it out again on every width change.
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(wrap=True, min_width=1, auto_scroll=True, **kwargs)
+        self.entries: list[tuple[RenderableType, bool]] = []
+        self._laid_out_width = 0
+
+    def add(self, renderable: RenderableType, expand: bool = False) -> None:
+        self.entries.append((renderable, expand))
+        self.write(renderable, expand=expand)
+
+    def on_resize(self, event: events.Resize) -> None:
+        # Textual also calls RichLog.on_resize, which does the very first
+        # layout; this handler only redoes it for later width changes.
+        width = event.size.width
+        if width == self._laid_out_width:
+            return
+        first_layout = self._laid_out_width == 0 or not self._size_known
+        self._laid_out_width = width
+        if first_layout:
+            return
+        self.clear()
+        for renderable, expand in self.entries:
+            self.write(renderable, expand=expand, scroll_end=False)
+        self.scroll_end(animate=False, immediate=True)
+
+
 class CommandInput(Input):
     """A one-line input with up/down command history."""
 
@@ -125,11 +167,20 @@ class TitleScreen(Screen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="title-box"):
-            yield Static(Text(block_letters("LANTERN"), style=Style(color=AMBER, bold=True)), id="logo")
+            yield Static(self._logo(self.app.size.width), id="logo")
             yield Static("a text adventure engine", id="tagline")
             yield Static(self.game.world.title.upper(), id="story-title")
             yield Static("Press ENTER to begin", id="press-enter")
         yield Static(COPYRIGHT, id="copyright")
+
+    @staticmethod
+    def _logo(width: int) -> Text:
+        # The block letters are 51 columns wide; spell it out on tiny terminals.
+        art = block_letters("LANTERN") if width >= 55 else "L  A  N  T  E  R  N"
+        return Text(art, style=Style(color=AMBER, bold=True))
+
+    def on_resize(self, event: events.Resize) -> None:
+        self.query_one("#logo", Static).update(self._logo(event.size.width))
 
     def on_mount(self) -> None:
         self.set_interval(0.7, self._blink)
@@ -159,25 +210,34 @@ class GameScreen(Screen):
             with Horizontal(id="prompt-row"):
                 yield Static(">", id="prompt")
                 yield CommandInput(id="command", placeholder="type a command, e.g. LOOK")
-            yield Static("HELP for commands  ·  ↑↓ history  ·  PgUp/PgDn scroll  ·  Ctrl+Q quit",
-                         id="hints")
+            yield Static(self._hints(min(self.app.size.width, 80)), id="hints")
         with Vertical(id="transcript-area"):
-            yield RichLog(id="transcript", wrap=True, min_width=20, auto_scroll=True)
+            yield Transcript(id="transcript")
+
+    @staticmethod
+    def _hints(width: int) -> str:
+        for hint in HINTS:
+            if len(hint) <= width - 2:
+                return hint
+        return ""
+
+    def on_resize(self, event: events.Resize) -> None:
+        # The hints row is at most 80 columns wide, like the transcript.
+        self.query_one("#hints", Static).update(self._hints(min(event.size.width, 80)))
 
     def on_mount(self) -> None:
-        log = self.query_one("#transcript", RichLog)
-        log.can_focus = False
+        self.transcript.can_focus = False
         self.show(self.game.start())
         self.update_status()
         self.query_one("#command", CommandInput).focus()
 
     @property
-    def transcript(self) -> RichLog:
-        return self.query_one("#transcript", RichLog)
+    def transcript(self) -> Transcript:
+        return self.query_one("#transcript", Transcript)
 
     def show(self, lines: list[Line]) -> None:
         for line in lines:
-            self.transcript.write(render_line(line), expand=line.kind == "banner")
+            self.transcript.add(render_line(line), expand=line.kind == "banner")
 
     def update_status(self) -> None:
         where, turns = self.game.status()
@@ -189,8 +249,8 @@ class GameScreen(Screen):
         box.value = ""
         box.placeholder = ""
         box.remember(command)
-        self.transcript.write(Text(""))
-        self.transcript.write(Text(f"> {command}", style=LINE_STYLES["echo"]))
+        self.transcript.add(Text(""))
+        self.transcript.add(Text(f"> {command}", style=LINE_STYLES["echo"]))
         self.show(self.game.run(command))
         self.update_status()
         if self.game.quit_requested:

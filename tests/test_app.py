@@ -1,14 +1,16 @@
 """The Textual UI, driven headlessly with Textual's Pilot."""
 
+import asyncio
 import io
 
 from textual.widgets import RichLog, Static
 
-from lantern.__main__ import main, run_plain
-from lantern.app import CommandInput, GameScreen, LanternApp, TitleScreen, block_letters
+from lantern.__main__ import default_adventure, main, run_plain
+from lantern.app import CommandInput, GameScreen, LanternApp, TitleScreen, Transcript, block_letters
 from lantern.engine import Game
+from lantern.world import load_world, world_from_dict
 
-from .conftest import ADVENTURE, WALKTHROUGH
+from .conftest import ADVENTURE, WALKTHROUGH, mini_data
 
 
 def transcript(app) -> str:
@@ -84,8 +86,13 @@ async def test_quit_command_exits(story):
     async with app.run_test(size=(100, 34)) as pilot:
         await pilot.pause()
         await type_command(pilot, "quit")
-        await pilot.pause(1.0)
-    assert app.return_code == 0
+        assert app.screen.query_one("#command", CommandInput).disabled
+        # The app exits by itself shortly after; poll rather than guess a delay.
+        for _ in range(50):
+            if app.return_code is not None:
+                break
+            await asyncio.sleep(0.1)
+        assert app.return_code == 0
 
 
 async def test_long_lines_wrap_in_narrow_window(story):
@@ -94,6 +101,64 @@ async def test_long_lines_wrap_in_narrow_window(story):
         await pilot.pause()
         log = app.screen.query_one("#transcript", RichLog)
         assert max(len(strip.text.rstrip()) for strip in log.lines) <= 48
+
+
+def _laid_out(app) -> tuple[list[str], int]:
+    log = app.screen.query_one("#transcript", Transcript)
+    return [strip.text.rstrip() for strip in log.lines], log.scrollable_content_region.width
+
+
+async def test_text_rewraps_when_window_narrows(story):
+    app = LanternApp(Game(story), show_title=False)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        await type_command(pilot, "north")
+        await pilot.resize_terminal(60, 20)
+        await pilot.pause()
+
+        lines, width = _laid_out(app)
+        assert width <= 58
+        # Nothing runs past the visible width...
+        assert max(len(line) for line in lines) <= width
+        # ...and no words are lost: the cottage description is all there.
+        flowing = " ".join(" ".join(lines).split())
+        assert story.rooms["cottage"].description in flowing
+        assert "by the window holds the keeper's logbook" in flowing
+
+        # The hint row is cut down to fit as well.
+        hints = str(app.screen.query_one("#hints", Static).render())
+        assert 0 < len(hints) <= 58
+
+        # Widening again lays the text out wider, not stuck at the narrow width.
+        await pilot.resize_terminal(100, 30)
+        await pilot.pause()
+        lines, width = _laid_out(app)
+        assert max(len(line) for line in lines) > 58
+        assert max(len(line) for line in lines) <= width
+
+
+async def test_typing_after_resize_keeps_wrapping(story):
+    app = LanternApp(Game(story), show_title=False)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        await pilot.resize_terminal(45, 20)
+        await pilot.pause()
+        await type_command(pilot, "north")
+        await type_command(pilot, "read logbook")
+        lines, width = _laid_out(app)
+        assert max(len(line) for line in lines) <= width
+        assert "FILL THE LAMP BEFORE YOU LIGHT IT" in " ".join(" ".join(lines).split())
+
+
+async def test_title_screen_on_a_tiny_terminal(story):
+    app = LanternApp(Game(story))
+    async with app.run_test(size=(40, 16)) as pilot:
+        await pilot.pause()
+        logo = str(app.screen.query_one("#logo", Static).render())
+        assert logo == "L  A  N  T  E  R  N"
+        await pilot.resize_terminal(80, 24)
+        await pilot.pause()
+        assert "|_____|" in str(app.screen.query_one("#logo", Static).render())
 
 
 def test_block_letters():
@@ -123,6 +188,34 @@ def test_bad_adventure_file_exits_with_message(tmp_path, capsys):
     assert "problem(s)" in err and 'missing "title"' in err
 
 
-def test_default_adventure_exists():
-    from lantern.__main__ import DEFAULT_ADVENTURE
-    assert DEFAULT_ADVENTURE == ADVENTURE
+def test_default_adventure_is_the_keepers_light():
+    # From a checkout or an editable install this is adventures/ in the repo;
+    # from a normal install it's inside the package. Either way, same story.
+    path = default_adventure()
+    assert path.is_file()
+    assert path.read_bytes() == ADVENTURE.read_bytes()
+    assert load_world(path).id == "keepers-light"
+
+
+def test_plain_mode_survives_unencodable_output(story, tmp_path):
+    # Like a piped Windows console: cp1252 can't encode the arrow.
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="replace")
+    data = mini_data()
+    data["adventure"]["intro"] = "An arrow → points north."
+    game = Game(world_from_dict(data))
+    run_plain(game, io.StringIO("quit\n"), out)
+    out.flush()
+    assert b"An arrow ? points north." in out.buffer.getvalue()
+
+
+def test_main_sets_replace_on_plain_output(monkeypatch, capsys):
+    calls = []
+
+    class FakeOut(io.StringIO):
+        def reconfigure(self, **kwargs):
+            calls.append(kwargs)
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("quit\n"))
+    monkeypatch.setattr("sys.stdout", FakeOut())
+    assert main(["--plain"]) == 0
+    assert {"errors": "replace"} in calls

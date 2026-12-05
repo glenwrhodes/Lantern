@@ -15,6 +15,7 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,15 +31,35 @@ class SaveError(Exception):
     """A save couldn't be written or read. The message is shown to the player."""
 
 
-def default_save_dir() -> Path:
-    override = os.environ.get(ENV_VAR)
+def default_save_dir(environ: Mapping[str, str] | None = None, system: str | None = None) -> Path:
+    """Where saves go when no folder is given. `environ` and `system` (an
+    os.name value) default to the real ones; tests pass their own."""
+    env = os.environ if environ is None else environ
+    system = os.name if system is None else system
+    override = env.get(ENV_VAR)
     if override:
         return Path(override)
-    if os.name == "nt":
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    if system == "nt":
+        base = env.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
         return Path(base) / "Lantern" / "saves"
-    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    base = env.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / "lantern" / "saves"
+
+
+def friendly_path(path: Path, home: Path | None = None) -> str:
+    """A path for showing on screen, with the home folder written as ~ so a
+    recording or stream doesn't show the user's account name."""
+    text = str(path)
+    home_text = str(home if home is not None else Path.home()).rstrip("\\/")
+    if not home_text:
+        return text
+    norm, norm_home = os.path.normcase(text), os.path.normcase(home_text)
+    if norm == norm_home:
+        return "~"
+    # Inside home only if a separator follows: /home/glenda isn't in /home/glen.
+    if norm.startswith(norm_home) and text[len(home_text)] in (os.sep, "/"):
+        return "~" + text[len(home_text):]
+    return text
 
 
 def slot_name(name: str) -> str:

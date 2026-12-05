@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 import textwrap
+from importlib import resources
 from pathlib import Path
 from typing import TextIO
 
@@ -12,7 +13,19 @@ from .engine import Game, Line
 from .save import ENV_VAR
 from .world import AdventureError, load_world
 
-DEFAULT_ADVENTURE = Path(__file__).resolve().parent.parent / "adventures" / "keepers_light.toml"
+DEFAULT_FILE = "keepers_light.toml"
+
+
+def default_adventure() -> Path:
+    """The bundled story. Installed, it lives in the lantern.adventures
+    package; run straight from a checkout, it's in ../adventures."""
+    try:
+        bundled = resources.files("lantern.adventures") / DEFAULT_FILE
+        if bundled.is_file():
+            return Path(str(bundled))
+    except ModuleNotFoundError:
+        pass
+    return Path(__file__).resolve().parent.parent / "adventures" / DEFAULT_FILE
 
 
 def run_plain(game: Game, stdin: TextIO, stdout: TextIO, width: int = 78) -> None:
@@ -41,7 +54,7 @@ def run_plain(game: Game, stdin: TextIO, stdout: TextIO, width: int = 78) -> Non
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="lantern", description="Play a Lantern text adventure.")
-    ap.add_argument("adventure", nargs="?", type=Path, default=DEFAULT_ADVENTURE,
+    ap.add_argument("adventure", nargs="?", type=Path, default=None,
                     help="adventure file (default: The Keeper's Light)")
     ap.add_argument("--plain", action="store_true",
                     help="plain text mode instead of the full-screen interface")
@@ -51,13 +64,18 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     try:
-        world = load_world(args.adventure)
+        world = load_world(args.adventure or default_adventure())
     except AdventureError as exc:
         print(exc, file=sys.stderr)
         return 2
 
     game = Game(world, save_dir=args.save_dir)
     if args.plain:
+        # Piped output on Windows uses the ANSI code page; an adventure with a
+        # character it can't encode should print "?", not crash the game.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(errors="replace")
         run_plain(game, sys.stdin, sys.stdout)
         return 0
 

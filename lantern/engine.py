@@ -11,8 +11,10 @@ import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 
-from .parser import Command, ParseError, Parser, direction_of, match_things, split_commands
-from .save import DEFAULT_SLOT, SaveError, default_save_dir, list_saves, load_game, save_game, slot_name
+from .parser import Command, ParseError, Parser, direction_of, match_things
+from .save import (
+    DEFAULT_SLOT, SaveError, default_save_dir, friendly_path, list_saves, load_game, save_game, slot_name,
+)
 from .state import GameState
 from .vocab import DIRECTIONS, META_VERBS, PRONOUNS, STOPWORDS, normalize
 from .world import HERE, NOWHERE, PLAYER, Door, Item, Thing, Trigger, World
@@ -101,7 +103,7 @@ class Game:
             if answer is not None:
                 return self._execute(answer)
 
-        pieces = split_commands(text) or [text]
+        pieces = self.parser.split(text) or [text]
         out: list[Line] = []
         for piece in pieces:
             if out:
@@ -570,7 +572,9 @@ class Game:
             path = save_game(self.world, self.state, slot, self.save_dir)
         except SaveError as exc:
             return [Line(str(exc), "error")]
-        return [Line(f'Saved as "{slot}".'), Line(str(path), "note")]
+        # Only the folder, with ~ for the home folder: the full path would put
+        # the player's account name on screen for anyone recording.
+        return [Line(f'Saved as "{slot}".'), Line(f"Save folder: {friendly_path(path.parent)}", "note")]
 
     def _do_restore(self, cmd: Command) -> list[Line]:
         slot = slot_name(cmd.noun or DEFAULT_SLOT)

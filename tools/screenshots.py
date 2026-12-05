@@ -51,6 +51,14 @@ async def shoot(out: Path, cols: int, rows: int) -> list[Path]:
                 await pilot.pause()
             await pilot.pause(0.2)
             written.append(Path(app.save_screenshot(f"{name}.svg", str(out))))
+        # Shrink the window: everything already shown must re-wrap, not clip.
+        for command in ("restart", "north", "save my.game"):
+            await pilot.press(*command)
+            await pilot.press("enter")
+            await pilot.pause()
+        await pilot.resize_terminal(60, 20)
+        await pilot.pause(0.2)
+        written.append(Path(app.save_screenshot("09-resized-60x20.svg", str(out))))
     return written
 
 

@@ -45,6 +45,38 @@ class Parser:
                 self.phrases[tuple(normalize(phrase).split())] = verb
         # Two-word verbs whose second word can come last: "pick the key up".
         self.split_phrases = {p: v for p, v in self.phrases.items() if len(p) == 2}
+        # Words that start a command whose rest is a name, not more commands.
+        self.free_text_words = {p[0] for p, v in self.phrases.items()
+                                if v in _FREE_TEXT_VERBS and len(p) == 1}
+
+    def split(self, text: str) -> list[str]:
+        """Split a line into commands at ".", ";" and "then":
+        'take lantern. go north then look' -> three commands.
+
+        SAVE and RESTORE take the rest of the line as their name, so
+        "save my.game" stays one command. A separator straight after the
+        verb still ends it: "save. north" saves to the default slot, then moves.
+        """
+        pieces: list[str] = []
+        rest = text
+        while rest.strip():
+            rest = rest.lstrip()
+            lead = _LEADING_SEPARATOR.match(rest)
+            if lead:
+                rest = rest[lead.end():]
+                continue
+            word = re.match(r"[A-Za-z]+", rest)
+            if word and word.group().lower() in self.free_text_words \
+                    and not _ENDS_VERB.match(rest[word.end():].lstrip()):
+                pieces.append(rest.strip())
+                break
+            sep = _SEPARATOR.search(rest)
+            if sep is None:
+                pieces.append(rest.strip())
+                break
+            pieces.append(rest[:sep.start()].strip())
+            rest = rest[sep.end():]
+        return [p for p in pieces if p]
 
     def is_verb(self, word: str) -> bool:
         return (word,) in self.phrases or any(p[0] == word for p in self.phrases)
@@ -95,10 +127,11 @@ class Parser:
         return None, words
 
 
-def split_commands(text: str) -> list[str]:
-    """'take lantern. go north then look' -> three commands."""
-    parts = re.split(r"\.|;|\bthen\b", text, flags=re.IGNORECASE)
-    return [p.strip() for p in parts if p.strip()]
+_SEPARATOR = re.compile(r"\.|;|\bthen\b", re.IGNORECASE)
+_LEADING_SEPARATOR = re.compile(r"(?:[.;]|then\b)\s*", re.IGNORECASE)
+# Straight after SAVE/RESTORE, a dot only ends the command if a space or the
+# end of the line follows it, so "save ../x" and "save .x" keep their names.
+_ENDS_VERB = re.compile(r"(?:;|\.(?=\s|$)|then\b)", re.IGNORECASE)
 
 
 def _direction(word: str) -> str | None:

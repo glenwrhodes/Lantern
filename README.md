@@ -1,5 +1,7 @@
 # Lantern
 
+[![CI](https://github.com/glenwrhodes/Lantern/actions/workflows/ci.yml/badge.svg)](https://github.com/glenwrhodes/Lantern/actions/workflows/ci.yml)
+
 A small text adventure engine for the terminal, with an amber-on-black
 interface built on [Textual](https://textual.textualize.io/). It comes with one
 short adventure, **The Keeper's Light**.
@@ -46,7 +48,7 @@ commands, **PgUp/PgDn** scroll the transcript, **Ctrl+Q** quits.
 | `extinguish lantern` | `put out`, `blow out`, `turn off` |
 | `wait` | `z` |
 | `again` | `g` repeats the last command |
-| `save [name]`, `restore [name]` | `load`; with no name, uses the slot `save` |
+| `save [name]`, `restore [name]` | `load`; the name is the rest of the line; with no name, the slot `save` |
 | `restart`, `quit`, `help` | `q`, `?` |
 
 `it` means the last thing you named (`examine key`, `take it`). Chain commands
@@ -67,6 +69,12 @@ adventure's `id` and `version`. A save from another adventure, or another
 version of the same one, is refused with a message rather than loaded wrong.
 Saves are written to a temp file and then swapped in, so a crash can't leave
 a half-written save.
+
+Names are turned into safe file names: `save My.Game` saves as `my-game`, and
+`restore my.game` finds it again. Folder parts like `../` are dropped, so a
+name can't point outside the save folder. After saving, the game shows the
+folder with `~` in place of your home folder, so your account name doesn't
+appear on screen when you record or stream.
 
 ## Writing an adventure
 
@@ -182,7 +190,14 @@ covers both `fill lamp with oil` and `pour oil into lamp`.
 
 The tests cover the parser, the loader and its error messages, the engine,
 saving and loading, a complete playthrough of The Keeper's Light, and the
-Textual UI driven headlessly. Tests always save into a temporary folder.
+Textual UI driven headlessly, including resizing the window. Tests always
+save into a temporary folder.
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
+the tests on every push and pull request, on Ubuntu and Windows with Python
+3.12 and 3.14. It installs the package normally (not editable) and then plays
+the walkthrough with the installed `lantern` command, to check that the
+bundled adventure was packaged.
 
 `tools/screenshots.py` plays the game in the UI headlessly and saves SVG
 screenshots (default: `%TEMP%\lantern-shots`).
@@ -196,4 +211,4 @@ screenshots (default: `%TEMP%\lantern-shots`).
 | `lantern/engine.py` | The game rules; returns styled lines, knows nothing of the UI |
 | `lantern/save.py` | Save files |
 | `lantern/app.py`, `lantern.tcss` | The Textual interface |
-| `adventures/` | The Keeper's Light and its walkthrough |
+| `adventures/` | The Keeper's Light and its walkthrough (installed as `lantern.adventures`) |

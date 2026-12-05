@@ -6,7 +6,9 @@ import pytest
 
 from lantern import save as save_mod
 from lantern.engine import Game
-from lantern.save import SaveError, default_save_dir, list_saves, load_game, save_game, slot_name
+from lantern.save import (
+    SaveError, default_save_dir, friendly_path, list_saves, load_game, save_game, slot_name,
+)
 from lantern.state import GameState
 from lantern.world import world_from_dict
 
@@ -17,12 +19,31 @@ def test_env_var_overrides_default(save_dir):
     assert default_save_dir() == save_dir
 
 
-def test_default_is_appdata_on_windows(monkeypatch, tmp_path):
-    monkeypatch.delenv("LANTERN_SAVE_DIR")
-    monkeypatch.setattr(os, "name", "nt")
-    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
-    assert default_save_dir() == tmp_path / "Roaming" / "Lantern" / "saves"
+# The platform is passed in rather than patched into os.name, so these run the
+# same on Windows and Linux (pathlib can't build a WindowsPath on Linux).
+
+def test_default_is_appdata_on_windows(tmp_path):
+    env = {"APPDATA": str(tmp_path / "Roaming")}
+    assert default_save_dir(env, "nt") == tmp_path / "Roaming" / "Lantern" / "saves"
     assert not (tmp_path / "Roaming").exists()   # only created on an actual save
+
+
+def test_windows_without_appdata_uses_home():
+    assert default_save_dir({}, "nt") == Path.home() / "AppData" / "Roaming" / "Lantern" / "saves"
+
+
+def test_default_on_linux_uses_xdg_data_home(tmp_path):
+    assert default_save_dir({"XDG_DATA_HOME": str(tmp_path)}, "posix") == tmp_path / "lantern" / "saves"
+
+
+def test_default_on_linux_without_xdg():
+    assert default_save_dir({}, "posix") == Path.home() / ".local" / "share" / "lantern" / "saves"
+
+
+@pytest.mark.parametrize("system", ["nt", "posix"])
+def test_env_var_wins_on_every_platform(tmp_path, system):
+    env = {"LANTERN_SAVE_DIR": str(tmp_path / "mine"), "APPDATA": "x", "XDG_DATA_HOME": "y"}
+    assert default_save_dir(env, system) == tmp_path / "mine"
 
 
 def test_game_uses_env_dir_when_not_given(mini_world, save_dir):
@@ -48,7 +69,8 @@ def test_round_trip_through_the_engine(game, save_dir):
 
     out = game.run("save checkpoint")
     assert out[0].text == 'Saved as "checkpoint".'
-    assert out[1].text == str(save_dir / "mini--checkpoint.json")
+    assert out[1].text == f"Save folder: {friendly_path(save_dir)}"
+    assert (save_dir / "mini--checkpoint.json").exists()
 
     game.run("drop all")
     game.run("n")
@@ -204,3 +226,80 @@ def test_bad_save_leaves_game_untouched(game, save_dir, mini_world):
     [line] = game.run("restore bad")
     assert line.kind == "error"
     assert game.state.is_carried("jar")
+
+
+# -- names typed into the game (they go through the command splitter) ---------
+
+def test_save_name_with_a_dot(game, save_dir):
+    out = game.run("save my.game")
+    assert [l.kind for l in out] == ["text", "note"]
+    assert out[0].text == 'Saved as "my-game".'
+    assert [p.name for p in save_dir.iterdir()] == ["mini--my-game.json"]
+
+
+def test_restore_name_with_a_dot(game):
+    game.run("take jar")
+    game.run("save my.game")
+    game.run("drop jar")
+    out = game.run("restore my.game")
+    assert out[0].text == 'Restored "my-game".'
+    assert not any(l.kind == "error" for l in out)
+    assert game.state.is_carried("jar")
+
+
+def test_path_in_save_name_cannot_escape_or_hit_default_slot(game, save_dir, tmp_path):
+    out = game.run("save ../../escape")
+    assert out[0].text == 'Saved as "escape".'
+    assert [p.name for p in save_dir.iterdir()] == ["mini--escape.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["saves"]   # nothing written beside it
+
+
+def test_save_name_runs_to_end_of_line(game, save_dir):
+    game.run("save before the tower. then more")
+    assert [p.name for p in save_dir.iterdir()] == ["mini--before-the-tower-then-more.json"]
+
+
+def test_command_then_save_with_dotted_name(game, save_dir):
+    out = game.run("take jar. save my.game")
+    assert out[0].text == "Taken."
+    assert (save_dir / "mini--my-game.json").exists()
+
+
+def test_bare_save_then_another_command(game, save_dir):
+    game.run("save. down")
+    assert (save_dir / "mini--save.json").exists()
+    assert game.state.location == "cellar"
+
+
+# -- the save folder shown on screen -------------------------------------------
+
+def test_friendly_path_replaces_home_with_tilde(tmp_path):
+    home = tmp_path / "home" / "glen"
+    folder = home / "AppData" / "Roaming" / "Lantern" / "saves"
+    expected = "~" + os.sep + os.path.join("AppData", "Roaming", "Lantern", "saves")
+    assert friendly_path(folder, home=home) == expected
+    assert friendly_path(home, home=home) == "~"
+
+
+def test_friendly_path_leaves_other_folders_alone(tmp_path):
+    home = tmp_path / "home" / "glen"
+    other = tmp_path / "games" / "saves"
+    assert friendly_path(other, home=home) == str(other)
+    # A sibling whose name merely starts with the home folder's name isn't inside it.
+    assert friendly_path(tmp_path / "home" / "glenda", home=home) == str(tmp_path / "home" / "glenda")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths are case-insensitive")
+def test_friendly_path_ignores_case_on_windows():
+    home = Path("C:/Users/Glen")
+    assert friendly_path(Path("c:/users/glen/AppData/Saves"), home=home) == r"~\AppData\Saves"
+
+
+def test_save_message_does_not_show_the_home_folder(mini_world, tmp_path, monkeypatch):
+    fake_home = tmp_path / "Users" / "someone"
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+    save_dir = fake_home / "AppData" / "Roaming" / "Lantern" / "saves"
+    out = Game(mini_world, save_dir=save_dir).run("save")
+    shown = "\n".join(l.text for l in out)
+    assert "someone" not in shown and str(tmp_path) not in shown
+    assert out[1].text == "Save folder: ~" + os.sep + os.path.join("AppData", "Roaming", "Lantern", "saves")

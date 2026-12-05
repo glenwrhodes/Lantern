@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # bash on Windows too, so a failing command in a multi-line step fails it.
+    shell: bash
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.14"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Lantern with its dev extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+
+      - name: Run the tests
+        env:
+          LANTERN_SAVE_DIR: ${{ runner.temp }}/lantern-saves
+        run: python -m pytest -v
+
+      # The tests import the package from the checkout. This step runs the
+      # installed `lantern` command from outside it, which proves the bundled
+      # adventure was packaged and the game can be won.
+      - name: Play the walkthrough with the installed command
+        working-directory: ${{ runner.temp }}
+        env:
+          LANTERN_SAVE_DIR: ${{ runner.temp }}/lantern-saves
+        run: |
+          grep -v '^#' "$GITHUB_WORKSPACE/adventures/keepers_light.walkthrough.txt" \
+            | lantern --plain > transcript.txt
+          tail -n 4 transcript.txt
+          grep -q "THE LIGHT IS KEPT" transcript.txt

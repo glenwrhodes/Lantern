@@ -95,6 +95,10 @@ TitleScreen {
     background: #000000;
     padding: 0 1;
     overflow-x: hidden;
+    /* Always reserve the scrollbar column (its track is black, so it's
+       invisible until there's something to scroll). Otherwise the text
+       width changes by one when the first scrollbar appears. */
+    overflow-y: scroll;
     scrollbar-size-vertical: 1;
     scrollbar-background: #000000;
     scrollbar-background-hover: #000000;

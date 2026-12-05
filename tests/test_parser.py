@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from lantern.parser import Command, ParseError, Parser, direction_of, match_things, split_commands
+from lantern.parser import Command, ParseError, Parser, direction_of, match_things
 
 
 @pytest.fixture
@@ -99,10 +99,36 @@ def test_empty_input(p, text):
         p.parse(text)
 
 
-def test_split_commands():
-    assert split_commands("n. take key then s; look") == ["n", "take key", "s", "look"]
-    assert split_commands("north") == ["north"]
-    assert split_commands("  ") == []
+@pytest.mark.parametrize("line, pieces", [
+    ("n. take key then s; look", ["n", "take key", "s", "look"]),
+    ("n.e.e", ["n", "e", "e"]),
+    ("north", ["north"]),
+    ("  ", []),
+    ("..;", []),
+    ("THEN north THEN south", ["north", "south"]),
+    ("look at the athenaeum", ["look at the athenaeum"]),   # "then" only as a word
+])
+def test_split(p, line, pieces):
+    assert p.split(line) == pieces
+
+
+@pytest.mark.parametrize("line, pieces", [
+    # A save or restore name is the rest of the line, dots and all.
+    ("save my.game", ["save my.game"]),
+    ("Restore My.Game", ["Restore My.Game"]),
+    ("load my.game", ["load my.game"]),
+    ("save ../../escape", ["save ../../escape"]),
+    ("save the game then quit", ["save the game then quit"]),
+    ("take jar. save my.game", ["take jar", "save my.game"]),
+    # ...unless the separator comes straight after the verb.
+    ("save. north", ["save", "north"]),
+    ("save; north", ["save", "north"]),
+    ("save then north", ["save", "north"]),
+    # Words that only start with "save" are ordinary commands.
+    ("saved. north", ["saved", "north"]),
+])
+def test_split_keeps_save_names_whole(p, line, pieces):
+    assert p.split(line) == pieces
 
 
 def test_is_verb(p):
